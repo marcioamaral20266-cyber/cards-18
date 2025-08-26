@@ -1,0 +1,987 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Álbum Virtual + Mesa + Slot à Direita</title>
+<style>
+  :root{
+    --bg1:#17181b;
+    --bg2:#24262b;
+    --panel:rgba(0,0,0,0.7);
+    --panel-strong:rgba(0,0,0,0.85);
+    --line:#ffffffcc;
+    --soft:#ffffff33;
+    --tableScale:0.68;
+  }
+  *{box-sizing:border-box}
+  html,body{height:100%}
+  body{
+    margin:0; color:#fff;
+    font-family: system-ui, -apple-system, Segoe UI, Roboto, Arial, sans-serif;
+    background: radial-gradient(100% 100% at 0% 0%, #121316 0%, #1a1c20 40%, #0f1013 100%),
+                linear-gradient(135deg, var(--bg1), var(--bg2));
+    display:flex; flex-direction:column; overflow:hidden;
+  }
+  header{
+    display:flex; align-items:center; justify-content:center;
+    background:var(--panel); padding:10px 16px; position:relative; z-index:3;
+    border-bottom:1px solid #ffffff22;
+  }
+  header h1{ margin:0; font-size:clamp(16px,2vw,22px); letter-spacing:1.2px; }
+  .workspace{ position:relative; flex:1; display:flex; gap:12px; align-items:stretch; padding:14px; min-height:0; }
+  .left,.right{ width:150px; display:flex; flex-direction:column; align-items:center; justify-content:flex-start; padding-top:8px; }
+  .deck{ width:120px; height:180px; position:relative; cursor:pointer; filter: drop-shadow(0 10px 20px #0008); }
+  .deck .card-slice{
+    position:absolute; inset:0; border-radius:10px;
+    background:linear-gradient(45deg, #3e3e3e, #1f1f1f);
+    border:2px solid #585858; box-shadow:0 4px 10px #0008;
+    transform:translateY(var(--y,0px)) translateX(var(--x,0px)) rotate(var(--r, 0deg));
+  }
+  .center{ flex:1; min-width:0; display:flex; align-items:stretch; justify-content:center; }
+  .table{
+    position:relative; flex:1; margin:0 auto; border-radius:18px;
+    background: radial-gradient(circle at 50% 30%, #2b2e34 0%, #191c21 60%, #0c0e12 100%);
+    border:1px solid #ffffff22; min-height:460px; max-width:1200px; overflow:hidden;
+    display:flex; flex-wrap:wrap; gap:16px; justify-content:center; align-content:flex-start; padding:24px;
+    transform: scale(var(--tableScale)); transform-origin: top center; will-change:transform;
+  }
+  .table::after{ content:''; position:absolute; inset:0; pointer-events:none; background: radial-gradient(ellipse at top, #ffffff08, transparent 60%); }
+  .controls{
+    background:var(--panel); border-top:1px solid #ffffff22; padding:10px;
+    display:flex; flex-wrap:wrap; gap:10px; justify-content:center;
+  }
+  .controls button{
+    padding:10px 14px; border:none; border-radius:10px; background:#404249; color:#fff;
+    cursor:pointer; transition:transform .15s ease, background .2s ease; font-size:14px;
+  }
+  .controls button:hover{ transform:translateY(-1px); background:#5a5d68; }
+  input[type=file]{ display:none; }
+
+  .card{ width:120px; height:180px; cursor:pointer; position:relative; perspective:1000px; flex:0 0 auto; }
+  .inner-card{ width:100%; height:100%; position:relative; transform-style:preserve-3d; transition: transform .7s cubic-bezier(.2,.7,.2,1); border-radius:12px; }
+  .card.flipped .inner-card{ transform: rotateY(180deg); }
+  .face{ position:absolute; inset:0; backface-visibility:hidden; border-radius:12px; overflow:hidden; border:2px solid var(--line); display:grid; place-items:center; background:linear-gradient(135deg, #ff0080, #7928ca); color:#fff; font-size:28px; font-weight:700; }
+  .face img{ width:100%; height:100%; object-fit:cover; display:block; }
+  .back{ transform:rotateY(180deg); background:linear-gradient(45deg,#222,#000); }
+
+  .fly{ position:fixed; width:120px; height:180px; pointer-events:none; z-index:1000; border-radius:12px; overflow:hidden; border:2px solid var(--line); transform:translate(-50%,-50%); transition: left .55s ease, top .55s ease, transform .55s ease; background:#111; display:grid; place-items:center; font-size:28px; }
+  .deck.shuffling .card-slice{ will-change: transform; }
+
+  .hidden{ display:none !important; }
+
+  /* --- Menu (3 pontinhos) --- */
+  .menu-btn{
+    position:absolute; right:10px; top:8px; background:transparent; border:none; color:#fff;
+    font-size:22px; line-height:1; cursor:pointer; padding:6px 10px; border-radius:8px;
+  }
+  .menu-btn:hover{ background:#ffffff1a; }
+  .quick-menu{
+    position:absolute; right:10px; top:40px; background:var(--panel); border:1px solid #ffffff22; border-radius:10px;
+    padding:8px; display:none; flex-direction:column; gap:6px; z-index:10; min-width:180px;
+    box-shadow: 0 10px 30px #000a;
+  }
+  .quick-menu.open{ display:flex; }
+  .quick-menu button{
+    text-align:left; background:#404249; border:none; color:#fff; padding:8px 10px; border-radius:8px; cursor:pointer; font-size:14px;
+  }
+  .quick-menu button:hover{ background:#5a5d68; }
+
+  /* --- Slot numérico --- */
+  .label-title{
+    text-align:center;
+    margin:0 0 10px 0;
+    font-size:16px;
+    background:#404249;
+    color:#fff;
+    padding:6px 10px;
+    border-radius:8px;
+    box-shadow:0 2px 6px #0006;
+    width:100%;
+  }
+  .slot { margin-top:10px; text-align:center; }
+  .slot-window {
+    width:80px; height:80px; border:2px solid #fff; border-radius:12px;
+    background:#111; display:flex; align-items:center; justify-content:center;
+    font-size:36px; font-weight:bold; margin:0 auto 8px auto;
+    box-shadow:inset 0 0 15px #000;
+  }
+  #btnSlot {
+    padding:6px 12px; border:none; border-radius:8px; background:#404249; color:#fff;
+    cursor:pointer; font-size:14px;
+  }
+  #btnSlot:hover { background:#5a5d68; }
+
+  /* Modal (não usado aqui, mas mantido para compatibilidade) */
+  .modal-bg{ position:fixed; inset:0; background:rgba(0,0,0,0.6); display:none; align-items:center; justify-content:center; z-index:9999; }
+  .modal{
+    background:linear-gradient(135deg,#2a2a2a,#1a1a1a); padding:20px; border-radius:16px;
+    box-shadow:0 0 40px #000; text-align:center; border:1px solid #ffffff22; width:min(94vw, 420px);
+  }
+  .modal h3{ margin:0 0 10px 0; }
+  .modal canvas{ display:block; margin:0 auto; background:#0e0e0e; border-radius:12px; box-shadow:inset 0 0 30px #000a; }
+  .modal .row{ display:flex; gap:8px; justify-content:center; margin-top:10px; }
+  .modal button{ padding:8px 16px; border:none; border-radius:8px; background:#444; color:#fff; cursor:pointer; }
+  .result{ font-size:14px; opacity:.9; padding:6px 8px; border:1px solid #ffffff22; border-radius:8px; background:var(--panel-strong); display:inline-block; margin-top:8px; }
+
+  @media (max-width: 760px){
+    .left, .right{ display:none; }
+    .table{ padding:16px; }
+    .card{ width:96px; height:144px; }
+    .deck{ width:100px; height:150px; }
+  }
+
+  /* --- Roleta --- */
+  .roulette { margin-top:14px; display:flex; flex-direction:column; align-items:center; gap:8px; }
+  #rouletteCanvas { width:240px; height:240px; background:#0c0e12; border-radius:50%; box-shadow:inset 0 0 20px #000a, 0 6px 18px #0008; border:1px solid #ffffff22; }
+  #btnSpin { padding:6px 12px; border:none; border-radius:8px; background:#404249; color:#fff; cursor:pointer; font-size:14px; }
+  #btnSpin:hover { background:#5a5d68; }
+  #rouletteResult { font-size:14px; opacity:.95; padding:6px 10px; border:1px solid #ffffff22; border-radius:8px; background:var(--panel-strong); }
+
+
+  /* Ajuste opcional: deck dentro da mesa */
+  #deckContainer .deck { cursor:pointer; }
+
+
+  #albumZoomWrapper {
+    transform-origin: center center;
+    display: inline-block;
+    transition: transform 0.1s ease-out;
+  }
+  body {
+    display:flex;
+    flex-direction:column;
+    align-items:center;
+    justify-content:center;
+    overflow:hidden;
+  }
+
+
+  /* Painel lateral para zoom da mesa */
+  #leftPanel {
+    position: fixed;
+    top: 50%;
+    left: 10px;
+    transform: translateY(-50%);
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    z-index: 9999;
+  }
+  #leftPanel button {
+    padding: 10px 14px;
+    border: none;
+    border-radius: 50%;
+    background: #404249;
+    color: #fff;
+    font-size: 18px;
+    cursor: pointer;
+    box-shadow: 0 4px 10px #0006;
+    transition: transform 0.2s ease, background 0.2s ease;
+  }
+  #leftPanel button:hover {
+    background: #5a5d68;
+    transform: scale(1.1);
+  }
+
+
+  #btnReturn {
+    position: fixed;
+    top: 10px;
+    left: 10px;
+    padding: 8px 14px;
+    border: none;
+    border-radius: 8px;
+    background: #404249;
+    color: #fff;
+    font-size: 14px;
+    cursor: pointer;
+    z-index: 9999;
+    box-shadow: 0 4px 10px #0006;
+    transition: transform 0.2s ease, background 0.2s ease;
+  }
+  #btnReturn:hover {
+    background: #5a5d68;
+    transform: scale(1.05);
+  }
+
+
+  /* Mesa em grid responsivo */
+  #table {
+    display: grid !important;
+    grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
+    gap: 16px;
+    align-content: start;
+    justify-items: center;
+    padding: 20px;
+    box-sizing: border-box;
+  }
+  #table .card {
+    position: relative !important;
+    margin: 0 !important;
+    left: auto !important;
+    top: auto !important;
+  }
+
+
+  /* Numeração das cartas compradas */
+  .card::after {
+    content: attr(data-index);
+    position: absolute;
+    top: 4px;
+    left: 6px;
+    font-size: 14px;
+    font-weight: bold;
+    color: yellow;
+    text-shadow: 1px 1px 2px black;
+    pointer-events: none;
+  }
+
+
+  /* Painel de salvar/excluir */
+  #savePanel {
+    position: fixed;
+    bottom: 10px;
+    left: 10px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    z-index: 9999;
+  }
+  #savePanel button {
+    padding: 8px 14px;
+    border: none;
+    border-radius: 8px;
+    background: #404249;
+    color: #fff;
+    font-size: 14px;
+    cursor: pointer;
+    box-shadow: 0 4px 10px #0006;
+    transition: transform 0.2s ease, background 0.2s ease;
+  }
+  #savePanel button:hover {
+    background: #5a5d68;
+    transform: scale(1.05);
+  }
+
+
+  /* Toast futurista neon */
+  #toast {
+    position: fixed;
+    bottom: 30px;
+    left: 50%;
+    transform: translateX(-50%) translateY(50px);
+    background: rgba(0, 0, 0, 0.85);
+    color: #0ff;
+    padding: 12px 24px;
+    border-radius: 12px;
+    font-size: 16px;
+    font-weight: bold;
+    text-shadow: 0 0 6px #0ff, 0 0 12px #0ff;
+    border: 2px solid #0ff;
+    box-shadow: 0 0 10px #0ff, 0 0 20px #0ff;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.4s ease, transform 0.4s ease;
+    z-index: 99999;
+  }
+  #toast.show {
+    opacity: 1;
+    transform: translateX(-50%) translateY(0);
+  }
+
+
+  #toast.toast-green {
+    color: #0f0;
+    border-color: #0f0;
+    text-shadow: 0 0 6px #0f0, 0 0 12px #0f0;
+    box-shadow: 0 0 10px #0f0, 0 0 20px #0f0;
+  }
+  #toast.toast-red {
+    color: #f33;
+    border-color: #f33;
+    text-shadow: 0 0 6px #f33, 0 0 12px #f33;
+    box-shadow: 0 0 10px #f33, 0 0 20px #f33;
+  }
+
+
+  #btnFundo {
+    position: fixed;
+    bottom: 80px;
+    left: 10px;
+    padding: 8px 14px;
+    border: none;
+    border-radius: 8px;
+    background: #404249;
+    color: #fff;
+    font-size: 14px;
+    cursor: pointer;
+    box-shadow: 0 4px 10px #0006;
+    transition: transform 0.2s ease, background 0.2s ease;
+    z-index: 9999;
+  }
+  #btnFundo:hover {
+    background: #5a5d68;
+    transform: scale(1.05);
+  }
+  #inputFundo {
+    display: none;
+  }
+
+
+  #btnResetFundo {
+    position: fixed;
+    bottom: 120px;
+    left: 10px;
+    padding: 8px 14px;
+    border: none;
+    border-radius: 8px;
+    background: #404249;
+    color: #fff;
+    font-size: 14px;
+    cursor: pointer;
+    box-shadow: 0 4px 10px #0006;
+    transition: transform 0.2s ease, background 0.2s ease;
+    z-index: 9999;
+  }
+  #btnResetFundo:hover {
+    background: #5a5d68;
+    transform: scale(1.05);
+  }
+
+</style>
+</head>
+<body>
+<button id="btnResetFundo">🔄 Reset Fundo</button>
+<button id="btnFundo">🖼️ Editar Fundo</button>
+<input type="file" id="inputFundo" accept="image/*">
+<div id="savePanel">
+  <button id="btnSave">💾 Salvar</button>
+  <button id="btnDelete">❌ Excluir</button>
+</div>
+<button id="btnReturn">↩ Cartas</button>
+<div id="leftPanel">
+  <button id="zoomMesaIn">+</button>
+  <button id="zoomMesaOut">−</button>
+</div>
+<div id="albumZoomWrapper">
+<header>
+  <h1>Álbum Virtual Futurista</h1>
+  <button id="menuBtn" class="menu-btn" aria-haspopup="true" aria-expanded="false" title="Menu rápido">⋮</button>
+  <div id="quickMenu" class="quick-menu" role="menu" aria-hidden="true">
+    <button id="btnZoomIn" role="menuitem">Zoom +</button>
+    <button id="btnZoomOut" role="menuitem">Zoom -</button>
+    <button id="btnZoomReset" role="menuitem">Reset Zoom</button>
+    <button id="menuToggleBarra" role="menuitem">Esconder Barra de Tarefas</button>
+  </div>
+</header>
+
+<div class="workspace">
+  <main class="center">
+    <section class="table" id="table" aria-label="Mesa de cartas">
+    <div id="deckContainer" style="position:absolute; bottom:20px; right:20px; display:flex; flex-direction:column; align-items:center; gap:8px;">
+      <h2 class="label-title" style="width:auto; font-size:14px;">Deck</h2>
+      <div class="deck" id="deck" title="Comprar Carta"></div>
+    </div>
+</section>
+  </main>
+
+  <aside class="right">
+    <h2 class="label-title">Slot</h2>
+    <div class="slot" id="slotMachine">
+      <div class="slot-window" id="slotWindow"><span id="slotNumber">-</span></div>
+      <button id="btnSlot">Sortear</button>
+    </div>
+    <div class="roulette" id="rouletteBox">
+      <canvas id="rouletteCanvas" width="240" height="240"></canvas>
+      <button id="btnSpin">Girar Roleta</button>
+      <div id="rouletteResult">Resultado: -</div>
+    </div>
+
+  </aside>
+</div>
+
+<div class="controls" id="controls">
+  <button id="btnComprar">Comprar Carta</button>
+  <button id="btnEmbaralhar">Embaralhar Cartas</button>
+  <button id="btnEditarCapas">Editar capas (multi)</button>
+  <button id="btnEditarVersos">Editar versos (multi)</button>
+  <button id="btnEditarTema">Editar tema da mesa</button>
+</div>
+
+<input type="file" id="inputCapas" accept="image/*" multiple>
+<input type="file" id="inputVersos" accept="image/*" multiple>
+<input type="file" id="inputTema" accept="image/*">
+
+</div><!-- fecha albumZoomWrapper -->
+<script>
+/* ====== ESTADO & PERSISTÊNCIA ====== */
+const state = { deckCount:50, capas:[], versos:[], tema:null, dealIndex:0, backIndex:0, scale:0.68 };
+const STORAGE_KEY = "album_virtual_v5";
+function saveState(){ try{ localStorage.setItem(STORAGE_KEY, JSON.stringify({capas:state.capas, versos:state.versos, tema:state.tema, scale:state.scale})); }catch(e){} }
+function loadState(){ try{ const raw=localStorage.getItem(STORAGE_KEY); if(!raw) return; const d=JSON.parse(raw); if(Array.isArray(d.capas)) state.capas=d.capas; if(Array.isArray(d.versos)) state.versos=d.versos; if(typeof d.scale==='number') state.scale=d.scale; state.tema=typeof d.tema==='string'?d.tema:null; }catch(e){} }
+
+/* ====== HELPERS ====== */
+function el(tag,opts={}){ const d=document.createElement(tag); Object.assign(d,opts); return d; }
+function fileListToDataURLs(list){ const files=[...list||[]]; return Promise.all(files.map(f=>new Promise((res,rej)=>{ const r=new FileReader(); r.onload=()=>res(r.result); r.onerror=rej; r.readAsDataURL(f); }))); }
+function applyTheme(){
+  const table=document.getElementById('table');
+  if(state.tema){ table.style.background=`center/cover no-repeat url('${state.tema}')`; }
+  else{ table.style.background='radial-gradient(circle at 50% 30%, #2b2e34 0%, #191c21 60%, #0c0e12 100%)'; }
+}
+function setScale(v){ state.scale=Math.max(0.45, Math.min(1.0, v)); document.documentElement.style.setProperty('--tableScale', state.scale); saveState(); }
+
+/* ====== DECK VISUAL ====== */
+function renderDeck(){
+  const deck=document.getElementById('deck'); deck.innerHTML='';
+  for(let i=0;i<state.deckCount;i++){
+    const s=el('div'); s.className='card-slice';
+    // Mostra a primeira capa no topo do deck
+    if(i===state.deckCount-1 && state.capas.length){
+      s.style.background=`center/cover no-repeat url('${state.capas[0]}')`;
+      s.style.border='2px solid #fff';
+    }
+    const y=(state.deckCount-i-1)*0.9, x=(Math.random()-0.5)*2, r=(Math.random()-0.5)*1.2;
+    s.style.setProperty('--y', y+'px'); s.style.setProperty('--x', x+'px'); s.style.setProperty('--r', r+'deg');
+    deck.appendChild(s);
+  }
+}
+function getDeckCenter(){ const rect=document.getElementById('deck').getBoundingClientRect(); return {x:rect.left+rect.width/2, y:rect.top+rect.height/2}; }
+function getTableDrop(){ const rect=document.getElementById('table').getBoundingClientRect(); const x=rect.left+40+Math.random()*(rect.width-80); const y=rect.top+60+Math.random()*(rect.height-120); return {x,y}; }
+
+/* ====== CARTAS ====== */
+function createCard(frontImg, backImg){
+  const card=el('div'); card.className='card';
+  const inner=el('div'); inner.className='inner-card';
+  const front=el('div'); front.className='face front';
+  const back=el('div'); back.className='face back';
+  if(frontImg){ const im=el('img'); im.src=frontImg; front.appendChild(im); } else { front.textContent='★'; }
+  if(backImg){ const im=el('img'); im.src=backImg; back.appendChild(im); } else { back.textContent='🂠'; }
+  inner.appendChild(front); inner.appendChild(back); card.appendChild(inner);
+  card.addEventListener('click', ()=> card.classList.toggle('flipped'));
+  return card;
+}
+function comprarCarta(){
+  if(state.deckCount>0) state.deckCount-=1;
+  renderDeck();
+  const front=state.capas.length?state.capas[state.dealIndex%state.capas.length]:null;
+  const back=state.versos.length?state.versos[state.backIndex%state.versos.length]:null;
+  state.dealIndex++; state.backIndex++;
+  const card=createCard(front,back);
+  const table=document.getElementById('table'); table.appendChild(card);
+  
+/* ====== NUMERAÇÃO DE CARTAS ====== */
+if(!state.cardCounter) state.cardCounter = 1;
+card.setAttribute('data-index', state.cardCounter++);
+
+  // animação de compra: carta voando
+  const target=getTableDrop();
+  const ghost=el('div'); ghost.className='fly';
+  if(front){ const im=el('img'); im.src=front; ghost.appendChild(im); } else { ghost.textContent='★'; }
+  document.body.appendChild(ghost);
+  const from=getDeckCenter(); ghost.style.left=from.x+'px'; ghost.style.top=from.y+'px'; ghost.getBoundingClientRect();
+  ghost.style.left=target.x+'px'; ghost.style.top=target.y+'px'; ghost.style.transform='translate(-50%,-50%) scale(0.9)';
+  setTimeout(()=>{
+    ghost.remove();
+    const r=card.getBoundingClientRect();
+    card.style.position='absolute';
+    /* posição controlada pelo grid */
+  }, 560);
+}
+
+/* ====== EMBARALHAR (animação) ====== */
+function embaralharDeck(){
+  const deckEl = document.getElementById('deck');
+  const slices = Array.from(deckEl.querySelectorAll('.card-slice'));
+  if(!slices.length) return;
+  if(embaralharDeck.running) return;
+  embaralharDeck.running = true;
+  deckEl.classList.add('shuffling');
+  state.dealIndex = Math.floor(Math.random()*1000);
+  state.backIndex = Math.floor(Math.random()*1000);
+  slices.forEach(s=>{ s.style.transition='transform 110ms ease'; });
+  let step=0, steps=14;
+  const id=setInterval(()=>{
+    step++;
+    slices.forEach((s,i)=>{
+      const x=(Math.random()-0.5)*7, y=(Math.random()-0.5)*7, r=(Math.random()-0.5)*7;
+      s.style.transform=`translateY(${y}px) translateX(${x}px) rotate(${r}deg)`;
+    });
+    if(step>=steps){
+      clearInterval(id);
+      slices.forEach(s=>s.style.removeProperty('transform'));
+      deckEl.classList.remove('shuffling');
+      embaralharDeck.running=false;
+    }
+  }, 110);
+}
+
+/* ====== INPUTS (capas, versos, tema) ====== */
+const inputCapas=document.getElementById('inputCapas');
+const inputVersos=document.getElementById('inputVersos');
+const inputTema=document.getElementById('inputTema');
+document.getElementById('btnEditarCapas').addEventListener('click',()=>inputCapas.click());
+document.getElementById('btnEditarVersos').addEventListener('click',()=>inputVersos.click());
+document.getElementById('btnEditarTema').addEventListener('click',()=>inputTema.click());
+inputCapas.addEventListener('change', async e=>{
+  const urls=await fileListToDataURLs(e.target.files);
+  if(urls.length){
+    state.capas=urls; state.dealIndex=0; saveState();
+    // Atualiza topo do deck imediatamente
+    renderDeck();
+  }
+  e.target.value='';
+});
+inputVersos.addEventListener('change', async e=>{ const urls=await fileListToDataURLs(e.target.files); if(urls.length){ state.versos=urls; state.backIndex=0; saveState(); } e.target.value=''; });
+inputTema.addEventListener('change', async e=>{ const urls=await fileListToDataURLs(e.target.files); if(urls[0]){ state.tema=urls[0]; applyTheme(); saveState(); } e.target.value=''; });
+
+/* ====== CONTROLES ====== */
+document.getElementById('btnComprar').addEventListener('click', comprarCarta);
+document.getElementById('deck').addEventListener('click', comprarCarta);
+document.getElementById('btnEmbaralhar').addEventListener('click', embaralharDeck);
+
+/* ====== SLOT MACHINE (1 a 6) ====== */
+const slotNumber = document.getElementById("slotNumber");
+const btnSlot = document.getElementById("btnSlot");
+const slotWindow = document.getElementById("slotWindow");
+btnSlot.addEventListener("click", startSlot);
+slotWindow.addEventListener("click", startSlot);
+let slotRunning = false;
+function startSlot(){
+  if(slotRunning) return;
+  slotRunning = true;
+  let ticks = 0;
+  const maxTicks = 18 + Math.floor(Math.random()*6);
+  const spin = setInterval(()=>{
+    slotNumber.textContent = (Math.floor(Math.random()*6)+1);
+    ticks++;
+    if(ticks >= maxTicks){
+      clearInterval(spin);
+      const result = Math.floor(Math.random()*6)+1;
+      slotNumber.textContent = result;
+      slotRunning = false;
+    }
+  }, 90);
+}
+
+/* ====== MENU RÁPIDO (3 pontinhos) ====== */
+const menuBtn = document.getElementById('menuBtn');
+const quickMenu = document.getElementById('quickMenu');
+const btnZoomIn = document.getElementById('btnZoomIn');
+const btnZoomOut = document.getElementById('btnZoomOut');
+const btnZoomReset = document.getElementById('btnZoomReset');
+const btnToggleBarra = document.getElementById('menuToggleBarra');
+const controlsBar = document.getElementById('controls');
+
+menuBtn.addEventListener('click', (e)=>{
+  e.stopPropagation();
+  quickMenu.classList.toggle('open');
+  const isOpen = quickMenu.classList.contains('open');
+  menuBtn.setAttribute('aria-expanded', isOpen ? 'true' : 'false');
+  quickMenu.setAttribute('aria-hidden', isOpen ? 'false' : 'true');
+});
+
+document.addEventListener('click', (e)=>{
+  if(!quickMenu.contains(e.target) && e.target !== menuBtn){
+    quickMenu.classList.remove('open');
+    menuBtn.setAttribute('aria-expanded','false');
+    quickMenu.setAttribute('aria-hidden','true');
+  }
+});
+
+btnZoomIn.addEventListener('click', ()=> setScale(state.scale + 0.05));
+btnZoomOut.addEventListener('click', ()=> setScale(state.scale - 0.05));
+btnZoomReset.addEventListener('click', ()=> setScale(0.68));
+
+btnToggleBarra.addEventListener('click', ()=>{
+  const hidden = controlsBar.classList.toggle('hidden');
+  btnToggleBarra.textContent = hidden ? 'Mostrar Barra de Tarefas' : 'Esconder Barra de Tarefas';
+});
+
+
+/* ====== ROLETA EUROPEIA (0-36) ====== */
+const EURO_WHEEL = [0,32,15,19,4,21,2,25,17,34,6,27,13,36,11,30,8,23,10,5,24,16,33,1,20,14,31,9,22,18,29,7,28,12,35,3,26];
+const REDS = new Set([1,3,5,7,9,12,14,16,18,19,21,23,25,27,30,32,34,36]);
+
+const rc = document.getElementById('rouletteCanvas');
+const rctx = rc.getContext('2d');
+let ballAngle = -Math.PI/2; // começa no topo
+let spinning = false;
+
+function drawWheel(){
+  const cx = rc.width/2, cy = rc.height/2, R = Math.min(cx,cy)-6;
+  rctx.clearRect(0,0,rc.width,rc.height);
+
+  // Anel externo
+  rctx.save();
+  rctx.translate(cx,cy);
+
+  const seg = Math.PI*2 / EURO_WHEEL.length;
+  let start = -Math.PI/2; // colocar '0' no topo
+  for(let i=0;i<EURO_WHEEL.length;i++){
+    const n = EURO_WHEEL[i];
+    // cor do setor
+    let col = n===0 ? '#0fa36b' : (REDS.has(n) ? '#b11b1b' : '#101419');
+    rctx.beginPath();
+    rctx.moveTo(0,0);
+    rctx.arc(0,0,R, start, start+seg, false);
+    rctx.closePath();
+    rctx.fillStyle = col;
+    rctx.fill();
+    // borda fina
+    rctx.lineWidth = 1;
+    rctx.strokeStyle = '#ffffff22';
+    rctx.stroke();
+
+    // texto
+    const angle = start + seg/2;
+    rctx.save();
+    rctx.rotate(angle);
+    rctx.translate(R*0.72, 0);
+    rctx.rotate(Math.PI/2);
+    rctx.fillStyle = '#fff';
+    rctx.font = 'bold 14px system-ui, -apple-system, Segoe UI, Roboto, Arial';
+    rctx.textAlign = 'center';
+    rctx.textBaseline = 'middle';
+    rctx.fillText(String(n), 0, 0);
+    rctx.restore();
+
+    start += seg;
+  }
+
+  // anel central
+  rctx.beginPath();
+  rctx.arc(0,0,R*0.6, 0, Math.PI*2);
+  rctx.fillStyle = '#0b0d12';
+  rctx.fill();
+  rctx.lineWidth = 2;
+  rctx.strokeStyle = '#ffffff22';
+  rctx.stroke();
+
+  // bolinha
+  const rBall = R*0.85;
+  const bx = Math.cos(ballAngle)*rBall;
+  const by = Math.sin(ballAngle)*rBall;
+  rctx.beginPath();
+  rctx.arc(bx,by,6,0,Math.PI*2);
+  rctx.fillStyle = '#e6e6e6';
+  rctx.fill();
+  rctx.strokeStyle = '#000';
+  rctx.lineWidth = 1;
+  rctx.stroke();
+
+  // ponteiro no topo
+  rctx.restore();
+  rctx.beginPath();
+  rctx.moveTo(cx, cy - (R+2));
+  rctx.lineTo(cx-8, cy - (R+18));
+  rctx.lineTo(cx+8, cy - (R+18));
+  rctx.closePath();
+  rctx.fillStyle = '#ffd34d';
+  rctx.fill();
+}
+
+function spinRoulette(){
+  if(spinning) return;
+  spinning = true;
+  const btn = document.getElementById('btnSpin');
+  btn.disabled = true;
+
+  // escolher alvo aleatório
+  const targetIndex = Math.floor(Math.random()*EURO_WHEEL.length);
+  const seg = Math.PI*2 / EURO_WHEEL.length;
+  const targetCenter = -Math.PI/2 + targetIndex*seg + seg/2;
+
+  // ângulo inicial e total de voltas
+  const startAngle = ballAngle % (Math.PI*2);
+  let delta = targetCenter - startAngle;
+  // normaliza para menor arco
+  while(delta < 0) delta += Math.PI*2;
+  while(delta >= Math.PI*2) delta -= Math.PI*2;
+  // adicionar voltas extras para animação
+  const extraRevs = 4 + Math.floor(Math.random()*3); // 4..6 voltas
+  const total = delta + extraRevs * Math.PI*2;
+
+  const duration = 4500 + Math.floor(Math.random()*1500); // 4.5s a 6s
+  const t0 = performance.now();
+
+  function easeOutCubic(t){ return 1 - Math.pow(1 - t, 3); }
+
+  function frame(now){
+    const p = Math.min(1, (now - t0)/duration);
+    const eased = easeOutCubic(p);
+    ballAngle = startAngle + total*eased;
+    drawWheel();
+    if(p < 1){
+      requestAnimationFrame(frame);
+    } else {
+      // Ajusta exato no centro do setor
+      ballAngle = targetCenter;
+      drawWheel();
+      const n = EURO_WHEEL[targetIndex];
+      document.getElementById('rouletteResult').textContent = 'Resultado: ' + n;
+      spinning = false;
+      btn.disabled = false;
+    }
+  }
+  requestAnimationFrame(frame);
+}
+
+document.getElementById('btnSpin').addEventListener('click', spinRoulette);
+drawWheel();
+
+
+/* ====== AUTO SCALE TABLE ====== */
+function autoScaleTable(){
+  const table = document.getElementById('table');
+  if(!table) return;
+  const ww = window.innerWidth;
+  const wh = window.innerHeight;
+  const maxWidth = table.scrollWidth || table.offsetWidth;
+  const maxHeight = table.scrollHeight || table.offsetHeight;
+  if(maxWidth && maxHeight){
+    const scale = Math.min( ww / (maxWidth+100), wh / (maxHeight+180) );
+    setScale(scale);
+  }
+}
+window.addEventListener('resize', autoScaleTable);
+window.addEventListener('load', autoScaleTable);
+
+
+/* ====== PINCH TO ZOOM ====== */
+let zoomScale = 1;
+const minZoom = 0.5;
+const maxZoom = 2.5;
+const wrapper = document.getElementById('albumZoomWrapper');
+let pinchStartDist = null;
+let pinchStartScale = 1;
+
+function applyZoom(scale){
+  zoomScale = Math.min(maxZoom, Math.max(minZoom, scale));
+  wrapper.style.transform = `scale(${zoomScale})`;
+}
+
+// Detectar pinch
+wrapper.addEventListener('touchstart', e => {
+  if(e.touches.length === 2){
+    const dx = e.touches[0].clientX - e.touches[1].clientX;
+    const dy = e.touches[0].clientY - e.touches[1].clientY;
+    pinchStartDist = Math.hypot(dx, dy);
+    pinchStartScale = zoomScale;
+  }
+}, {passive:true});
+
+wrapper.addEventListener('touchmove', e => {
+  if(e.touches.length === 2 && pinchStartDist){
+    const dx = e.touches[0].clientX - e.touches[1].clientX;
+    const dy = e.touches[0].clientY - e.touches[1].clientY;
+    const newDist = Math.hypot(dx, dy);
+    const factor = newDist / pinchStartDist;
+    applyZoom(pinchStartScale * factor);
+  }
+}, {passive:true});
+
+// Integra com botões de zoom já existentes
+btnZoomIn.addEventListener('click', ()=> applyZoom(zoomScale + 0.1));
+btnZoomOut.addEventListener('click', ()=> applyZoom(zoomScale - 0.1));
+btnZoomReset.addEventListener('click', ()=> applyZoom(1));
+
+
+/* ====== ZOOM DA MESA (botões laterais) ====== */
+const btnMesaIn = document.getElementById('zoomMesaIn');
+const btnMesaOut = document.getElementById('zoomMesaOut');
+
+btnMesaIn.addEventListener('click', ()=> setScale(state.scale + 0.05));
+btnMesaOut.addEventListener('click', ()=> setScale(state.scale - 0.05));
+
+
+/* ====== RETORNAR CARTAS ====== */
+const btnReturn = document.getElementById('btnReturn');
+btnReturn.addEventListener('click', retornarCartas);
+
+function retornarCartas(){
+  const table = document.getElementById('table');
+  const deckEl = document.getElementById('deck');
+  const cards = Array.from(table.querySelectorAll('.card'));
+  if(!cards.length) return;
+
+  const deckPos = deckEl.getBoundingClientRect();
+
+  cards.forEach((card,i)=>{
+    const rect = card.getBoundingClientRect();
+    const ghost = card.cloneNode(true);
+    ghost.style.position='fixed';
+    ghost.style.left=rect.left+'px';
+    ghost.style.top=rect.top+'px';
+    ghost.style.margin=0;
+    ghost.style.transition='all 0.6s ease';
+    ghost.style.zIndex=1000+i;
+    document.body.appendChild(ghost);
+    setTimeout(()=>{
+      ghost.style.left = deckPos.left + deckPos.width/2 - rect.width/2 + 'px';
+      ghost.style.top = deckPos.top + deckPos.height/2 - rect.height/2 + 'px';
+      ghost.style.transform='scale(0.1)';
+      ghost.style.opacity='0.5';
+    },30);
+    setTimeout(()=> ghost.remove(),700);
+    card.remove();
+  });
+
+  // Resetar deck
+  state.deckCount = 50;
+  renderDeck();
+}
+
+
+/* ====== SALVAR / EXCLUIR ALTERAÇÕES ====== */
+const btnSave = document.getElementById('btnSave');
+const btnDelete = document.getElementById('btnDelete');
+
+btnSave.addEventListener('click', salvarAlteracoes);
+btnDelete.addEventListener('click', excluirAlteracoes);
+
+function salvarAlteracoes(){
+  const table = document.getElementById('table');
+  const cartas = Array.from(table.querySelectorAll('.card')).map(c=>{
+    return {
+      capa: c.querySelector('img') ? c.querySelector('img').src : c.textContent,
+      index: c.getAttribute('data-index')
+    };
+  });
+  const data = {
+    deckCount: state.deckCount,
+    cardCounter: state.cardCounter,
+    cartas: cartas,
+    capas: state.capas || {},
+    versos: state.versos || {}
+  };
+  localStorage.setItem('albumState', JSON.stringify(data));
+  alert('Alterações salvas!');
+}
+
+function excluirAlteracoes(){
+  if(confirm('Tem certeza que deseja excluir todas as alterações?')){
+    localStorage.removeItem('albumState');
+    location.reload();
+  }
+}
+
+function carregarAlteracoes(){
+  const data = localStorage.getItem('albumState');
+  if(!data) return;
+  try {
+    const parsed = JSON.parse(data);
+    state.deckCount = parsed.deckCount || 50;
+    state.cardCounter = parsed.cardCounter || 1;
+    state.capas = parsed.capas || {};
+    state.versos = parsed.versos || {};
+    renderDeck();
+    const table = document.getElementById('table');
+    parsed.cartas.forEach(c=>{
+      const card = el('div'); card.className='card';
+      if(c.capa && c.capa.startsWith('data:')){
+        const im=el('img'); im.src=c.capa; card.appendChild(im);
+      } else {
+        card.textContent = c.capa || '★';
+      }
+      card.setAttribute('data-index', c.index);
+      table.appendChild(card);
+    });
+  } catch(e){ console.error('Erro ao carregar alterações', e); }
+}
+
+window.addEventListener('load', carregarAlteracoes);
+
+
+/* ====== TOAST FUTURISTA ====== */
+function showToast(msg, tipo){
+  const toast = document.getElementById('toast');
+  toast.textContent = msg;
+  toast.className = '';
+  toast.classList.add('show');
+  if(tipo === 'green') toast.classList.add('toast-green');
+  if(tipo === 'red') toast.classList.add('toast-red');
+  setTimeout(()=> toast.classList.remove('show'), 2000);
+}
+
+// Substituir alert por showToast
+function salvarAlteracoes(){
+  const table = document.getElementById('table');
+  const cartas = Array.from(table.querySelectorAll('.card')).map(c=>{
+    return {
+      capa: c.querySelector('img') ? c.querySelector('img').src : c.textContent,
+      index: c.getAttribute('data-index')
+    };
+  });
+  const data = {
+    deckCount: state.deckCount,
+    cardCounter: state.cardCounter,
+    cartas: cartas,
+    capas: state.capas || {},
+    versos: state.versos || {}
+  };
+  localStorage.setItem('albumState', JSON.stringify(data));
+  showToast('Alterações salvas!', 'green');
+}
+
+function excluirAlteracoes(){
+  if(confirm('Tem certeza que deseja excluir todas as alterações?')){
+    localStorage.removeItem('albumState');
+    showToast('Alterações excluídas!', 'red');
+    setTimeout(()=> location.reload(), 1000);
+  }
+}
+
+
+/* ====== EDITAR FUNDO DO ÁLBUM ====== */
+const btnFundo = document.getElementById('btnFundo');
+const inputFundo = document.getElementById('inputFundo');
+
+btnFundo.addEventListener('click', ()=> inputFundo.click());
+
+inputFundo.addEventListener('change', e=>{
+  const file = e.target.files[0];
+  if(!file) return;
+  const reader = new FileReader();
+  reader.onload = ev => {
+    document.body.style.backgroundImage = `url('${ev.target.result}')`;
+    if(!state.fundos) state.fundos = {};
+    state.fundos.bg = ev.target.result;
+    salvarAlteracoes(); // reaproveita função de salvar para registrar fundo
+    showToast('Plano de fundo atualizado!', 'green');
+  };
+  reader.readAsDataURL(file);
+});
+
+// Alterar carregarAlteracoes para restaurar fundo salvo
+const oldCarregar = carregarAlteracoes;
+carregarAlteracoes = function(){
+  oldCarregar();
+  const data = localStorage.getItem('albumState');
+  if(!data) return;
+  try {
+    const parsed = JSON.parse(data);
+    if(parsed.fundos && parsed.fundos.bg){
+      document.body.style.backgroundImage = `url('${parsed.fundos.bg}')`;
+    }
+  } catch(e){ console.error('Erro ao carregar fundo', e); }
+};
+
+
+/* ====== RESETAR FUNDO DO ÁLBUM ====== */
+const btnResetFundo = document.getElementById('btnResetFundo');
+btnResetFundo.addEventListener('click', ()=>{
+  document.body.style.backgroundImage = '';
+  if(state.fundos) state.fundos.bg = null;
+  salvarAlteracoes();
+  showToast('Plano de fundo resetado!', 'red');
+});
+
+/* ====== INIT ====== */
+loadState();
+applyTheme();
+renderDeck();
+</script>
+<div id="toast"></div>
+</body>
+</html>
